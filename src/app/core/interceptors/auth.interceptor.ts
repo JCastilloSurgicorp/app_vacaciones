@@ -16,6 +16,10 @@ export class AuthInterceptor implements HttpInterceptor {
     ) { }
 
     intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+        // Evita la página de aviso HTML de ngrok (plan gratis) cuando el backend está detrás de ngrok.
+        // En cualquier otro backend esta cabecera se ignora.
+        req = req.clone({ setHeaders: { 'ngrok-skip-browser-warning': 'true' } });
+
         // No interceptamos la propia petición de refresco para evitar recursión infinita
         if (req.url.includes('/api/token/refresh/')) {
             return next.handle(req);
