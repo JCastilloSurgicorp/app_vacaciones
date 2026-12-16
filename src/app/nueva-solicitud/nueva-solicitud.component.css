@@ -202,6 +202,17 @@ input[readonly] {
     font-size: 0.95rem;
 }
 
+/* Aviso de días por debajo del mínimo - Rojo */
+.dias-insuficientes {
+    background: linear-gradient(90deg, #fef2f2, #fee2e2);
+    border-left-color: #ef4444;
+    box-shadow: 0 4px 10px rgba(239, 68, 68, 0.05);
+}
+
+.dias-insuficientes .dias-count {
+    color: #dc2626;
+}
+
 /* Resumen Paso 3 */
 .resumen-grid {
     display: grid;
@@ -928,4 +939,4 @@ input[readonly] {
         max-height: 220px;
     }
 }
-
+

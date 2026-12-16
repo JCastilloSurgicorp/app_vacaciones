@@ -53,6 +53,9 @@ export class NuevaSolicitudComponent implements OnInit {
     rangosDisponibles: { inicio: string; fin: string; dias: number; etiqueta: string }[] = [];
     alcanceDisponibilidad: 'semana' | 'mes' | '' = '';
 
+    // Mínimo de días por solicitud; solo el Gerente de Operaciones puede registrar menos
+    private readonly DIAS_MINIMOS_SOLICITUD = 7;
+
     // Áreas pertenecientes a la Gerencia de Operaciones
     private readonly AREAS_OPERACIONES = [
         'distribución', 'distribucion',
@@ -73,6 +76,14 @@ export class NuevaSolicitudComponent implements OnInit {
     // Se sugieren fechas libres a Distribución mientras la regla aplique o lo registre el Gerente de Operaciones
     get mostrarFechasDisponibles(): boolean {
         return this.esAreaDistribucion && !this.esJefeColaborador;
+    }
+
+    get diasMinimos(): number {
+        return this.authService.esGerenteOperaciones ? 1 : this.DIAS_MINIMOS_SOLICITUD;
+    }
+
+    get cumpleDiasMinimos(): boolean {
+        return this.diasCalculados >= this.diasMinimos;
     }
 
     get usuarioActual() {
@@ -108,7 +119,7 @@ export class NuevaSolicitudComponent implements OnInit {
         if (this.pasoActual === 1) {
             const f = this.formulario.value;
             // Validamos que tenga fechas y días mayores a 0
-            const camposOk = !!f.fecha_inicio && !!f.fecha_final && this.diasCalculados > 0 && !!f.usuario_id;
+            const camposOk = !!f.fecha_inicio && !!f.fecha_final && this.cumpleDiasMinimos && !!f.usuario_id;
             // Bloquear si hay conflictos sin aceptar (excepto gerentes que no ven conflictos)
             if (camposOk && this.conflictosFechas.length > 0 && !this.conflictosAceptados) return false;
             return camposOk;
@@ -143,7 +154,7 @@ export class NuevaSolicitudComponent implements OnInit {
             tipo_solicitud: ['AT', Validators.required],
             fecha_inicio: ['', Validators.required],
             fecha_final: ['', Validators.required],
-            dias: [0, [Validators.required, Validators.min(1)]],
+            dias: [0, [Validators.required, Validators.min(this.diasMinimos)]],
             motivo: ['', [Validators.required, Validators.minLength(5)]]
         });
 
@@ -264,7 +275,7 @@ export class NuevaSolicitudComponent implements OnInit {
                 }
             });
 
-            if (!esValido || this.diasCalculados <= 0) return;
+            if (!esValido || !this.cumpleDiasMinimos) return;
         }
 
         if (this.pasoActual === 2) {
@@ -310,7 +321,7 @@ export class NuevaSolicitudComponent implements OnInit {
 
     // Envía la solicitud de vacaciones a la API del servidor
     enviarSolicitud(): void {
-        if (this.formulario.invalid || this.diasCalculados === 0) return;
+        if (this.formulario.invalid || !this.cumpleDiasMinimos) return;
 
         this.cargando = true;
         this.error = '';

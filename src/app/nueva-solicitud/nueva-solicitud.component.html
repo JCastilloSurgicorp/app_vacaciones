@@ -110,7 +110,7 @@
                     </div>
                     <div class="form-campo">
                         <label>Días Totales</label>
-                        <input type="number" formControlName="dias" min="1" />
+                        <input type="number" formControlName="dias" [min]="diasMinimos" />
                     </div>
                     <div class="form-campo">
                         <label>Fecha de Fin</label>
@@ -119,8 +119,11 @@
                 </div>
 
                 <div class="dias-info-container">
-                    <div class="dias-info" *ngIf="diasCalculados > 0">
+                    <div class="dias-info" *ngIf="cumpleDiasMinimos">
                         <span class="dias-count">{{ diasCalculados }} día(s) solicitado(s)</span>
+                    </div>
+                    <div class="dias-info dias-insuficientes" *ngIf="diasCalculados > 0 && !cumpleDiasMinimos">
+                        <span class="dias-count">La solicitud debe ser de mínimo {{ diasMinimos }} días.</span>
                     </div>
                 </div>
 
