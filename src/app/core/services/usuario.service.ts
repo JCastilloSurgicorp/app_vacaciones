@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, map, of, tap, expand, reduce, EMPTY } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { aRutaApi } from '../utils/ruta-api';
 import { Usuario } from '../models/usuario.model';
 
 @Injectable({
@@ -113,7 +114,7 @@ export class UsuarioService {
     public fixUrl(url: string): string {
         if (!url) return '';
         if (url.startsWith('http')) {
-            return url.replace(/^https?:\/\/[^\/]+/, environment.apiUrl);
+            return aRutaApi(url);
         }
         return url.startsWith('/') ? url : `${environment.apiUrl}/${url.includes('?') ? url : url + '/'}`;
     }

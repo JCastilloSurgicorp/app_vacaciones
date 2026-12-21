@@ -9,7 +9,7 @@ import { UsuarioService } from '../core/services/usuario.service';
 import { RefreshService } from '../core/services/refresh.service';
 import { SolicitudVacaciones, EstadoSolicitud } from '../core/models/solicitud-vacaciones.model';
 import { NuevaSolicitudComponent } from '../nueva-solicitud/nueva-solicitud.component';
-import { environment } from '../../environments/environment';
+import { aRutaApi } from '../core/utils/ruta-api';
 
 @Component({
     selector: 'app-mis-solicitudes',
@@ -88,7 +88,7 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
             expand(resp => {
                 if (resp.next) {
                     this.cargandoPaginaSiguiente = true;
-                    const nextUrl = resp.next.replace(/^https?:\/\/[^\/]+/, environment.apiUrl);
+                    const nextUrl = aRutaApi(resp.next);
                     return this.solicitudService.obtenerSolicitudes(nextUrl);
                 }
                 return EMPTY;

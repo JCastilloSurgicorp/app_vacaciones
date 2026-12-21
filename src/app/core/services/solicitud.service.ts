@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { aRutaApi } from '../utils/ruta-api';
 import { SolicitudVacaciones } from '../models/solicitud-vacaciones.model';
 
 @Injectable({
@@ -100,7 +101,7 @@ export class SolicitudService {
         if (!url) return '';
         // Si la URL empieza por http, reemplazamos el dominio por el proxy
         if (url.startsWith('http')) {
-            return url.replace(/^https?:\/\/[^\/]+/, environment.apiUrl);
+            return aRutaApi(url);
         }
         return url.startsWith('/') ? url : `${environment.apiUrl}/${url}`;
     }

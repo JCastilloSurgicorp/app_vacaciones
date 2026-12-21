@@ -82,7 +82,7 @@ export class HeaderComponent {
     abrirAdmin(event: Event): void {
         event.preventDefault();
         event.stopPropagation();
-        const url = `${this.apiUrl}/admin/ServidorCaminitos/solicitudvacaciones/`;
+        const url = `${this.apiUrl}/admin/Vacaciones/solicitudvacaciones/`;
         console.log('Redirigiendo a administrador:', url);
         window.open(url, '_blank');
         this.menuPerfilAbierto = false;
