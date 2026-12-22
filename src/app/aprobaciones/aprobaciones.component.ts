@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { forkJoin, EMPTY } from 'rxjs';
+import { EMPTY } from 'rxjs';
 import { expand, map, reduce } from 'rxjs/operators';
 import { AuthService } from '../core/services/auth.service';
 import { SolicitudService } from '../core/services/solicitud.service';
@@ -7,8 +7,6 @@ import { UsuarioService } from '../core/services/usuario.service';
 import { VacacionesService } from '../core/services/vacaciones.service';
 import { RefreshService } from '../core/services/refresh.service';
 import { SolicitudVacaciones, EstadoSolicitud } from '../core/models/solicitud-vacaciones.model';
-import { Usuario } from '../core/models/usuario.model';
-import { environment } from '../../environments/environment';
 
 type FiltroAdministrador = 'Pendiente' | 'Aprobado Supervisor' | 'Aprobado' | 'Rechazado';
 
@@ -95,9 +93,9 @@ export class AprobacionesComponent implements OnInit {
         this.cargandoSolicitudes = true;
 
         const filtroAdicional = this.obtenerFiltroAreaBackend();
-        const urlSolicitudes = `${environment.apiUrl}/SolicitudVacaciones/?format=json${filtroAdicional}`;
+        const urlSolicitudes = `${this.solicitudService.URL_SOLICITUDES}${filtroAdicional}`;
 
-        // Obtención recursiva de solicitudes (DRF paginación 60 registros)
+        // Páginas de 1000 (URL_SOLICITUDES): normalmente basta una sola petición
         const peticionSolicitudes = this.solicitudService.obtenerSolicitudes(urlSolicitudes).pipe(
             expand((resp: any) => {
                 if (!resp.next) return EMPTY;
@@ -112,20 +110,12 @@ export class AprobacionesComponent implements OnInit {
             reduce((acumulado: any[], actual: any[]) => acumulado.concat(actual), [])
         );
 
-        // Obtención de usuarios para cruce de información
-        const peticionUsuarios = this.usuarioService.obtenerUsuarios().pipe(
-            expand((resp: any) => resp.next ? this.usuarioService.obtenerUsuarios(resp.next) : EMPTY),
-            map((resp: any) => Array.isArray(resp) ? resp : (resp.results || [])),
-            reduce((acumulado: any[], actual: any[]) => acumulado.concat(actual), [])
-        );
-
-        forkJoin([peticionSolicitudes, peticionUsuarios]).subscribe({
-            next: ([listaSolicitudes, listaUsuarios]: [any[], any[]]) => {
-                // Construir mapa de usuarios para resolver nombres de firmantes
-                this.usuarioService.construirMapaUsuarios(listaUsuarios);
-
+        // Nombre, área y puesto del solicitante y nombres de firmantes vienen en cada solicitud:
+        // ya no se descarga la tabla completa de usuarios.
+        peticionSolicitudes.subscribe({
+            next: (listaSolicitudes: any[]) => {
                 this.todasSolicitudes = listaSolicitudes.map((sol: SolicitudVacaciones): FilaSolicitud => {
-                    return this.mapearSolicitud(sol, listaUsuarios);
+                    return this.mapearSolicitud(sol);
                 }).filter((sol: FilaSolicitud) => {
                     // Filtrado de seguridad en memoria según áreas autorizadas
                     if (this.authService.esRecursosHumanos) return true;
@@ -150,42 +140,19 @@ export class AprobacionesComponent implements OnInit {
     /**
      * Mapea una solicitud cruda del backend al formato de fila con información de usuario extendida.
      */
-    private mapearSolicitud(sol: SolicitudVacaciones, usuarios: Usuario[]): FilaSolicitud {
+    private mapearSolicitud(sol: SolicitudVacaciones): FilaSolicitud {
         // Identificación del usuario y su área
         let nombreUsuario = 'Usuario';
         let areaUsuario = 'Sin Área';
         let puestoUsuario = 'Usuario';
-        const urlUsuarioEnSolicitud = typeof sol.usuario_id === 'string' ? sol.usuario_id : '';
 
-        // Prioridad 1: Información serializada directamente en el objeto usuario_id (Frontend/Backend optimizado)
+        // Información serializada por el backend en el objeto usuario_id
         const infoUsuarioObj = (typeof sol.usuario_id === 'object' && sol.usuario_id !== null) ? (sol.usuario_id as any) : null;
 
         if (infoUsuarioObj) {
             nombreUsuario = infoUsuarioObj.fullname || nombreUsuario;
             areaUsuario = infoUsuarioObj.area || areaUsuario;
             puestoUsuario = infoUsuarioObj.puesto || puestoUsuario;
-        }
-
-        // Prioridad 2: Buscar en la lista de usuarios completa si falta información o es solo una URL
-        if (areaUsuario === 'Sin Área' || nombreUsuario === 'Usuario') {
-            const usuarioEncontrado = usuarios.find(u => {
-                if (!urlUsuarioEnSolicitud) return false;
-                const uUrl = u.url?.toLowerCase().replace(/\/$/, '') || '';
-                const solUrl = urlUsuarioEnSolicitud.toLowerCase().replace(/\/$/, '') || '';
-                return uUrl === solUrl || uUrl.endsWith(solUrl) || solUrl.endsWith(uUrl);
-            });
-
-            if (usuarioEncontrado) {
-                if (nombreUsuario === 'Usuario') {
-                    nombreUsuario = `${usuarioEncontrado.first_name} ${usuarioEncontrado.last_name}`.trim() || usuarioEncontrado.username;
-                }
-                if (areaUsuario === 'Sin Área') {
-                    areaUsuario = usuarioEncontrado.area_id?.nombre || usuarioEncontrado.area || 'Sin Área';
-                }
-                if (puestoUsuario === 'Usuario') {
-                    puestoUsuario = usuarioEncontrado.puesto_id?.nombre || 'Usuario';
-                }
-            }
         }
 
         // Si el backend envía el nombre del área directamente en el campo raíz por compatibilidad

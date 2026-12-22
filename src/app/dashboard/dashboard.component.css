@@ -210,7 +210,7 @@
 .fila-inferior {
     display: grid;
     height: calc(50vh - 80px);
-    grid-template-columns: 1.8fr 1fr;
+    grid-template-columns: 1fr;
     gap: 1.2rem;
 }
 

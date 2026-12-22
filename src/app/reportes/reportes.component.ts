@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
-import { EMPTY, from, of } from 'rxjs';
-import { expand, map, reduce, concatMap, catchError } from 'rxjs/operators';
+import { EMPTY, forkJoin, of } from 'rxjs';
+import { expand, map, reduce, catchError } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
 import { AuthService } from '../core/services/auth.service';
 import { SolicitudService } from '../core/services/solicitud.service';
@@ -85,7 +85,6 @@ export class ReportesComponent implements OnInit {
 
     ngOnInit(): void {
         this.cargarDatos();
-        this.usuarioService.inicializarMapa().subscribe();
     }
 
     /**
@@ -143,52 +142,52 @@ export class ReportesComponent implements OnInit {
     }
 
     /**
-     * Procesa las solicitudes de cada usuario de forma independiente para no bloquear la UI.
+     * Carga las solicitudes de todos los usuarios del reporte en pocas peticiones paralelas
+     * (filtro ?usuarios=1,2,3 del backend, en grupos para no alargar la URL) y las reparte por usuario.
+     * Antes se hacía una petición por usuario, una tras otra.
      */
     private procesarCargaPorFila(usuarios: Usuario[]): void {
-        // Usamos from() para convertir el array en un stream y procesar cada uno
-        from(usuarios).pipe(
-            concatMap(u => {
-                // Filtramos por el ID numérico proporcionado por el backend
-                const params = `&usuario_id=${u.id}`;
+        if (usuarios.length === 0) {
+            this.cargando = false;
+            return;
+        }
 
-                // Construimos la URL inicial con el filtro de usuario
-                const urlInicial = `${this.solicitudService.URL_SOLICITUDES}${params}`;
+        const TAMANO_GRUPO = 100;
+        const grupos: Usuario[][] = [];
+        for (let i = 0; i < usuarios.length; i += TAMANO_GRUPO) {
+            grupos.push(usuarios.slice(i, i + TAMANO_GRUPO));
+        }
 
-                return this.solicitudService.obtenerSolicitudes(urlInicial).pipe(
-                    // Lógica para obtener todas las páginas de solicitudes del usuario específico
-                    expand((resp: any) => resp.next ? this.solicitudService.obtenerSolicitudes(resp.next + params) : EMPTY),
-                    // Nota: El backend de DRF a veces pierde los filtros en el 'next' si no están bien configurados,
-                    // por eso concatenamos el params si no existe en la URL de next.
-                    map((resp: any) => {
-                        const results = Array.isArray(resp) ? resp : (resp.results || []);
-                        return results.filter((s: any) => {
-                            // usuario_id puede ser un objeto o un string
-                            const idParaComparar = typeof s.usuario_id === 'string' ? s.usuario_id : '';
-                            if (!idParaComparar && typeof s.usuario_id === 'object') return true;
+        const peticiones = grupos.map(grupo => {
+            const params = { usuarios: grupo.map(u => u.id).join(',') };
+            return this.solicitudService.obtenerSolicitudes(this.solicitudService.URL_SOLICITUDES, params).pipe(
+                expand((resp: any) => resp.next ? this.solicitudService.obtenerSolicitudes(resp.next) : EMPTY),
+                map((resp: any) => Array.isArray(resp) ? resp : (resp.results || [])),
+                reduce((acc: SolicitudVacaciones[], curr: SolicitudVacaciones[]) => acc.concat(curr), []),
+                catchError(err => {
+                    console.error('Error cargando solicitudes del reporte:', err);
+                    return of([] as SolicitudVacaciones[]);
+                })
+            );
+        });
 
-                            const solUrl = idParaComparar.toLowerCase().replace(/\/$/, '');
-                            const userUrl = (u.url || '').toLowerCase().replace(/\/$/, '');
-                            return solUrl === userUrl || solUrl.endsWith(userUrl) || userUrl.endsWith(solUrl);
-                        });
-                    }),
-                    reduce((acc: any[], curr: any[]) => acc.concat(curr), []),
-                    map(solicitudes => ({ usuario: u, solicitudes })),
-                    catchError(err => {
-                        console.error(`Error cargando solicitudes para ${u.username}:`, err);
-                        return of({ usuario: u, solicitudes: [] });
-                    })
-                );
-            })
-        ).subscribe({
-            next: (resultado) => {
-                this.actualizarFilaConDatos(resultado.usuario, resultado.solicitudes);
-                // Si ya no quedan filas cargando, detenemos el spinner general
-                if (!this.todasLasFilas.some(f => f.cargandoRow)) {
-                    this.cargando = false;
+        forkJoin(peticiones).subscribe({
+            next: (resultados: SolicitudVacaciones[][]) => {
+                // Agrupar por id del solicitante (usuario_id.id lo envía el backend)
+                const porUsuario = new Map<number, SolicitudVacaciones[]>();
+                for (const sol of resultados.flat()) {
+                    const info = typeof sol.usuario_id === 'object' ? sol.usuario_id : null;
+                    if (info?.id == null) continue;
+                    const lista = porUsuario.get(info.id) || [];
+                    lista.push(sol);
+                    porUsuario.set(info.id, lista);
                 }
+                for (const u of usuarios) {
+                    this.actualizarFilaConDatos(u, porUsuario.get(Number(u.id)) || []);
+                }
+                this.cargando = false;
             },
-            complete: () => {
+            error: () => {
                 this.cargando = false;
             }
         });
@@ -474,9 +473,9 @@ export class ReportesComponent implements OnInit {
                 this.vacacionesService.formatearFechaHora(sol.fecha_solicitud || ''),
                 tipoMap[sol.tipo_solicitud || ''] || sol.tipo_solicitud || '',
                 this.vacacionesService.obtenerLabelEstado(sol.estado_solicitud),
-                this.usuarioService.resolverNombrePorUrl(sol.jefe_id),
+                this.usuarioService.nombreFirmante(sol, 'jefe'),
                 this.vacacionesService.formatearFechaHora(sol.fecha_jefe || ''),
-                this.usuarioService.resolverNombrePorUrl(sol.gerente_id),
+                this.usuarioService.nombreFirmante(sol, 'gerente'),
                 this.vacacionesService.formatearFechaHora(sol.fecha_gerente || ''),
                 this.vacacionesService.formatearFechaCompleta(sol.fecha_inicio || ''),
                 this.vacacionesService.formatearFechaCompleta(sol.fecha_final || ''),
@@ -666,8 +665,8 @@ export class ReportesComponent implements OnInit {
                     this.vacacionesService.formatearFechaCompleta(sol.fecha_inicio),
                     this.vacacionesService.formatearFechaCompleta(sol.fecha_final),
                     sol.total_periodo,
-                    this.usuarioService.resolverNombrePorUrl(sol.jefe_id),
-                    this.usuarioService.resolverNombrePorUrl(sol.gerente_id),
+                    this.usuarioService.nombreFirmante(sol, 'jefe'),
+                    this.usuarioService.nombreFirmante(sol, 'gerente'),
                     (sol.motivo || '').replace(/\n/g, ' '),
                     (sol.obs || '').replace(/\n/g, ' ')
                 ]);

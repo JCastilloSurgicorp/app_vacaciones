@@ -7,8 +7,12 @@ export interface SolicitudVacaciones {
     id?: number;    // ID numérico de la solicitud
     url: string;    // url de la solicitud de Vacaciones.
     usuario_id: {
+        id?: number;
+        username?: string;
         fullname: string;
         avatar: string;
+        area?: string;
+        puesto?: string;
     } | string;        // Ahora es un objeto con datos del usuario, pero mantenemos string por compatibilidad si es necesario.
     fecha_solicitud?: string; // Fecha en la que se envió la solicitud.
     fecha_inicio: string;   // Fecha de inicio de vacaciones (YYYY-MM-DD).
@@ -25,6 +29,11 @@ export interface SolicitudVacaciones {
     gerente_id: string;  //'url del Gerente que aprueba la solicitud de Vacaciones.
     fecha_gerente: string;  //'Fecha y Hora en la que el Gerente aprobó la solicitud.
     obs: string;  //'Observaciones del Jefe o Gerente.
+    jefe_nombre?: string;       // Nombre del jefe que firmó (lo envía el backend)
+    gerente_nombre?: string;    // Nombre del gerente que firmó (lo envía el backend)
+    creado_por?: string | null; // url del usuario que registró la solicitud
+    creado_por_nombre?: string; // Nombre de quien registró la solicitud
+    fecha_creacion?: string | null; // Fecha y hora en que se registró en el sistema
 }
 
 // Resumen estadístico de vacaciones de un usuario

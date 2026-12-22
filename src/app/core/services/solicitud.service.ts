@@ -9,7 +9,9 @@ import { SolicitudVacaciones } from '../models/solicitud-vacaciones.model';
     providedIn: 'root'
 })
 export class SolicitudService {
-    public readonly URL_SOLICITUDES = `${environment.apiUrl}/SolicitudVacaciones/?format=json`;
+    private readonly URL_BASE = `${environment.apiUrl}/SolicitudVacaciones/?format=json`;
+    // Listados: páginas de hasta 1000 filas (máximo del backend) para no encadenar decenas de peticiones
+    public readonly URL_SOLICITUDES = `${this.URL_BASE}&top=1000`;
 
     constructor(private http: HttpClient) { }
 
@@ -55,7 +57,7 @@ export class SolicitudService {
     // Crea una nueva solicitud de vacaciones enviando los datos al servidor DRF
     // Se omiten los campos 'id' y 'url' ya que son generados automáticamente por el backend
     crearSolicitud(datos: Omit<SolicitudVacaciones, 'id' | 'url'>): Observable<SolicitudVacaciones> {
-        return this.http.post<SolicitudVacaciones>(this.URL_SOLICITUDES, datos);
+        return this.http.post<SolicitudVacaciones>(this.URL_BASE, datos);
     }
 
     // Actualiza los campos de una solicitud existente mediante el método PATCH

@@ -52,9 +52,6 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
     ) { }
 
     ngOnInit(): void {
-        // Inicializar mapa de usuarios para resolver nombres de firmantes
-        this.usuarioService.inicializarMapa().subscribe();
-
         this.refreshSub = timer(0, 300000).pipe(
             switchMap(() => {
                 this.cargando = true;

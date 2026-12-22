@@ -209,6 +209,9 @@
                                 usuarioService.resolverNombreSolicitante(solicitudDetalle) }} - {{
                                 vacacionesService.formatearFecha(solicitudDetalle.fecha_solicitud) }} {{
                                 solicitudDetalle.fecha_solicitud.substring(11, 16) }}</span>
+                            <span class="step-date" *ngIf="solicitudDetalle.creado_por_nombre && solicitudDetalle.fecha_creacion">Registrado por {{
+                                solicitudDetalle.creado_por_nombre }} - {{
+                                vacacionesService.formatearFechaHoraCorta(solicitudDetalle.fecha_creacion) }}</span>
                         </div>
                     </div>
                     <div class="timeline-step step-supervisor" [class.completado]="solicitudDetalle.fecha_jefe">
@@ -219,7 +222,7 @@
                             <span class="step-title" *ngIf="solicitudDetalle.fecha_jefe">Aprobado por el
                                 Supervisor</span>
                             <span class="step-date" *ngIf="solicitudDetalle.fecha_jefe">{{
-                                usuarioService.resolverNombrePorUrl(solicitudDetalle.jefe_id) }} - {{
+                                usuarioService.nombreFirmante(solicitudDetalle, 'jefe') }} - {{
                                 vacacionesService.formatearFecha(solicitudDetalle.fecha_jefe) }} {{
                                 solicitudDetalle.fecha_jefe.substring(11, 16) }}</span>
                             <span class="step-date" *ngIf="!solicitudDetalle.fecha_jefe">Pendiente</span>
@@ -233,7 +236,7 @@
                             <span class="step-title" *ngIf="solicitudDetalle.fecha_gerente">Aprobado por el
                                 Gerente</span>
                             <span class="step-date" *ngIf="solicitudDetalle.fecha_gerente">{{
-                                usuarioService.resolverNombrePorUrl(solicitudDetalle.gerente_id) }} - {{
+                                usuarioService.nombreFirmante(solicitudDetalle, 'gerente') }} - {{
                                 vacacionesService.formatearFecha(solicitudDetalle.fecha_gerente) }} {{
                                 solicitudDetalle.fecha_gerente.substring(11, 16) }}</span>
                             <span class="step-date" *ngIf="!solicitudDetalle.fecha_gerente">Pendiente</span>

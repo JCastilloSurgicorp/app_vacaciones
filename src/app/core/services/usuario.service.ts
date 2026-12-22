@@ -10,6 +10,8 @@ import { Usuario } from '../models/usuario.model';
 })
 export class UsuarioService {
     private readonly URL_USUARIOS = `${environment.apiUrl}/users/?format=json`;
+    // Listados: páginas de hasta 1000 filas (máximo del backend) para no encadenar varias peticiones
+    private readonly URL_USUARIOS_LISTA = `${this.URL_USUARIOS}&top=1000`;
 
     // Caché de usuarios en memoria
     private usuariosCache: Usuario[] | null = null;
@@ -31,7 +33,7 @@ export class UsuarioService {
             return of(this.usuariosCache);
         }
 
-        let url = this.URL_USUARIOS;
+        let url = this.URL_USUARIOS_LISTA;
         if (soloActivos) {
             url += '&is_active=true';
         }
@@ -59,13 +61,13 @@ export class UsuarioService {
     }
 
     // Obtiene una página individual de usuarios (soporta paginación DRF)
-    obtenerUsuarios(url: string = this.URL_USUARIOS): Observable<any> {
+    obtenerUsuarios(url: string = this.URL_USUARIOS_LISTA): Observable<any> {
         return this.http.get<any>(this.fixUrl(url));
     }
 
     // Obtiene usuarios de un área específica (usa la URL del área para precisión en DRF)
     obtenerUsuariosPorArea(areaIdentificador: string): Observable<Usuario[]> {
-        return this.http.get<any>(`${this.URL_USUARIOS}&area_id=${encodeURIComponent(areaIdentificador)}`).pipe(
+        return this.http.get<any>(`${this.URL_USUARIOS_LISTA}&area_id=${encodeURIComponent(areaIdentificador)}`).pipe(
             map(resp => Array.isArray(resp) ? resp : (resp.results || []))
         );
     }
@@ -73,7 +75,7 @@ export class UsuarioService {
     // Obtiene usuarios filtrando por nombre de área (puede recibir varios nombres separados por comas)
     // Implementa recursividad para manejar la paginación y filtra solo usuarios activos.
     obtenerUsuariosPorNombreArea(nombresArea: string): Observable<Usuario[]> {
-        const url = `${this.URL_USUARIOS}&area_nombre=${encodeURIComponent(nombresArea)}&is_active=true`;
+        const url = `${this.URL_USUARIOS_LISTA}&area_nombre=${encodeURIComponent(nombresArea)}&is_active=true`;
 
         return this.http.get<any>(url).pipe(
             expand((resp: any) => resp.next ? this.http.get<any>(this.fixUrl(resp.next)) : EMPTY),
@@ -84,7 +86,7 @@ export class UsuarioService {
 
     // Obtiene usuarios filtrando por oficina_id (soporta paginación y solo usuarios activos)
     obtenerUsuariosPorOficina(oficinaId: number | string, soloActivos: boolean = true): Observable<Usuario[]> {
-        let url = `${this.URL_USUARIOS}&oficina_id=${encodeURIComponent(oficinaId)}`;
+        let url = `${this.URL_USUARIOS_LISTA}&oficina_id=${encodeURIComponent(oficinaId)}`;
         if (soloActivos) {
             url += '&is_active=true';
         }
@@ -258,6 +260,15 @@ export class UsuarioService {
         const urlNormalizada = url.replace(/\/$/, '');
         const usuario = this.mapaUsuarios.get(urlNormalizada);
         return usuario ? `${usuario.first_name} ${usuario.last_name}`.trim() : '';
+    }
+
+    /**
+     * Nombre del jefe o gerente que firmó: el backend lo envía en jefe_nombre / gerente_nombre.
+     * Si no viene (backend anterior), se intenta con el mapa de usuarios.
+     */
+    nombreFirmante(solicitud: any, rol: 'jefe' | 'gerente'): string {
+        if (!solicitud) return '';
+        return solicitud[`${rol}_nombre`] || this.resolverNombrePorUrl(solicitud[`${rol}_id`]);
     }
 
     /**
