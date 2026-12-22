@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable, tap, catchError, throwError, switchMap } from 'rxjs';
+import { BehaviorSubject, Observable, of, tap, catchError, throwError, switchMap, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { RespuestaToken, SesionUsuario, Usuario } from '../models/usuario.model';
 
@@ -13,6 +13,10 @@ const GRUPOS_APROBADORES = ['Jefes', 'Gerentes', 'Administradores', 'jefes', 'ge
 })
 export class AuthService {
     private readonly CLAVE_SESION = 'vacaciones_sesion';
+    // Sesión de Atenciones: está en el mismo dominio (appsurgicorperu.com) y usa el mismo login del droplet
+    private readonly CLAVE_REFRESH_ATENCIONES = 'atenciones.refresh';
+    // Tras cerrar sesión a mano no se vuelve a entrar sola con la sesión de Atenciones (solo en esta pestaña)
+    private readonly CLAVE_SIN_SESION_COMPARTIDA = 'vacaciones_sin_sesion_compartida';
     private readonly URL_TOKEN = `${environment.apiUrl}/api/token/?format=json`;
     private readonly URL_REFRESH = `${environment.apiUrl}/api/token/refresh/?format=json`;
     private readonly URL_USUARIOS = `${environment.apiUrl}/users/?format=json`;
@@ -81,8 +85,34 @@ export class AuthService {
         );
     }
 
+    /**
+     * Entra con la sesión que ya tiene Atenciones en este navegador, para no pedir el login otra vez
+     * al abrir Vacaciones desde su pestaña. Usa el refresh token de Atenciones (el servidor no lo rota,
+     * así que Atenciones sigue con su sesión). Devuelve false si no hay sesión o no es válida.
+     */
+    sesionDesdeAtenciones(): Observable<boolean> {
+        const refresh = localStorage.getItem(this.CLAVE_REFRESH_ATENCIONES);
+        if (!refresh || sessionStorage.getItem(this.CLAVE_SIN_SESION_COMPARTIDA)) return of(false);
+        return this.http.post<{ access: string }>(this.URL_REFRESH, { refresh }).pipe(
+            switchMap((resp) => {
+                const usuarioId = idUsuarioDelToken(resp.access);
+                if (usuarioId === null) return of(false);
+                return this.http.get<Usuario>(`${environment.apiUrl}/users/${usuarioId}/?format=json`, {
+                    headers: { Authorization: `Bearer ${resp.access}` }
+                }).pipe(
+                    map((usuario) => {
+                        this.guardarSesion({ token: resp.access, refresh, usuario });
+                        return true;
+                    })
+                );
+            }),
+            catchError(() => of(false))
+        );
+    }
+
     // Cierra la sesión y redirige al login
     cerrarSesion(): void {
+        sessionStorage.setItem(this.CLAVE_SIN_SESION_COMPARTIDA, '1');
         localStorage.removeItem(this.CLAVE_SESION);
         this.sesionSubject.next(null);
         this.router.navigate(['/login']);
@@ -293,5 +323,16 @@ export class AuthService {
     private guardarSesion(sesion: SesionUsuario): void {
         localStorage.setItem(this.CLAVE_SESION, JSON.stringify(sesion));
         this.sesionSubject.next(sesion);
+    }
+}
+
+/** user_id del access token JWT (simplejwt), o null si no se puede leer. */
+function idUsuarioDelToken(token: string): number | null {
+    try {
+        const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const id = Number(JSON.parse(atob(base64)).user_id);
+        return Number.isFinite(id) ? id : null;
+    } catch {
+        return null;
     }
 }
