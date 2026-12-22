@@ -343,3 +343,64 @@
     border: 1px solid rgba(196, 30, 58, 0.1);
     margin-top: 1rem;
 }
+/* Dentro del modal: cabecera y botones fijos, solo el formulario se desplaza */
+.stepper-contenedor {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.stepper-header,
+.stepper-footer {
+    flex-shrink: 0;
+}
+
+.stepper-contenido {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* que el anillo de foco y las sombras de los campos no se corten */
+    margin: 0 -0.5rem;
+    padding: 0 0.5rem;
+}
+
+.exito-panel {
+    overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+    .stepper-contenedor {
+        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    }
+
+    .stepper-header {
+        margin-bottom: 0.75rem;
+    }
+
+    .paso-circulo {
+        width: 32px;
+        height: 32px;
+    }
+
+    .paso-panel {
+        min-height: 0;
+    }
+
+    .form-fila.grid-2 {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .stepper-footer {
+        margin-top: 0.75rem;
+        gap: 0.5rem;
+    }
+
+    .stepper-footer button {
+        flex: 1;
+        justify-content: center;
+        padding: 0.75rem 1rem;
+    }
+}

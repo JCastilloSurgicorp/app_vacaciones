@@ -1,6 +1,7 @@
 /* Estilos propios del editor; la base (stepper, campos, botones) viene de crear-usuario.component.css */
 
 .editar-cabecera {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -111,17 +112,8 @@
     color: #9b182e;
 }
 
-/* Mobile first: en pantallas pequeñas reducimos márgenes y apilamos las filas */
+/* En pantallas pequeñas (márgenes, filas apiladas y botones: ver crear-usuario.component.css) */
 @media (max-width: 600px) {
-    .stepper-contenedor {
-        padding: 1rem;
-    }
-
-    .form-fila.grid-2 {
-        grid-template-columns: 1fr;
-        gap: 0;
-    }
-
     .paso-nombre {
         font-size: 0.62rem;
     }

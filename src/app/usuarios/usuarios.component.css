@@ -458,6 +458,7 @@ input:checked + .slider:before {
     left: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh; /* en el celular, sin la parte que tapa la barra del navegador */
     background: rgba(15, 23, 42, 0.4);
     backdrop-filter: blur(4px);
     display: flex;
@@ -592,6 +593,11 @@ input:checked + .slider:before {
     padding: 0;
     overflow: hidden;
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    /* Nunca más alto que la pantalla: el asistente desplaza su contenido y deja los botones a la vista */
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
     animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -637,4 +643,26 @@ input:checked + .slider:before {
     display: flex;
     justify-content: flex-end;
     padding: 0.75rem 0.75rem 0;
+}
+.asistente-modal > app-crear-usuario,
+.asistente-modal > app-editar-usuario {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.cabecera-modal-asistente {
+    flex-shrink: 0;
+}
+
+/* En el celular el asistente ocupa toda la pantalla */
+@media (max-width: 600px) {
+    .asistente-modal {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        border-radius: 0;
+    }
 }
