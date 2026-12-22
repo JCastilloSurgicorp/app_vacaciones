@@ -356,6 +356,13 @@
     flex-shrink: 0;
 }
 
+/* Flecha de "Siguiente": sin tamaño propio crecía con el botón */
+.stepper-footer svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
 .stepper-contenido {
     flex: 1;
     min-height: 0;
