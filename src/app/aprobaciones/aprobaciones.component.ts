@@ -69,6 +69,11 @@ export class AprobacionesComponent implements OnInit {
     // Aprobación en espera de confirmación porque la solicitud tiene un "System Message" en obs
     conflictoPendiente: { solicitud: FilaSolicitud; mensajes: string[]; continuar: () => void } | null = null;
 
+    // Estados para cancelar vacaciones aprobadas que aún no empiezan
+    mostrandoConfirmacionCancelacion = false;
+    cancelando = false;
+    errorCancelacion = '';
+
     // Mensajes de error
     errorRechazo = '';
 
@@ -324,9 +329,11 @@ export class AprobacionesComponent implements OnInit {
             'Rechazado': 'RC'
         };
         const codigoBuscado = mapaFiltroACodigo[this.filtroEstado];
-        let filtradas = this.todasSolicitudes.filter(
-            (sol: FilaSolicitud) => this.vacacionesService.obtenerCodigoEstado(sol.estado_solicitud) === codigoBuscado
-        );
+        let filtradas = this.todasSolicitudes.filter((sol: FilaSolicitud) => {
+            const codigo = this.vacacionesService.obtenerCodigoEstado(sol.estado_solicitud);
+            // Las canceladas se listan junto a las rechazadas, igual que en Mis Solicitudes
+            return codigo === codigoBuscado || (codigoBuscado === 'RC' && codigo === 'CN');
+        });
 
         // Filtro por texto de búsqueda (ID de solicitud, nombre, área o puesto)
         const busq = this.textoBusqueda.toLowerCase().trim();
@@ -351,7 +358,7 @@ export class AprobacionesComponent implements OnInit {
             'Pendiente': solicitudes.filter(s => this.vacacionesService.obtenerCodigoEstado(s.estado_solicitud) === 'PD').length,
             'Aprobado Supervisor': solicitudes.filter(s => this.vacacionesService.obtenerCodigoEstado(s.estado_solicitud) === 'AS').length,
             'Aprobado': solicitudes.filter(s => this.vacacionesService.obtenerCodigoEstado(s.estado_solicitud) === 'AP').length,
-            'Rechazado': solicitudes.filter(s => this.vacacionesService.obtenerCodigoEstado(s.estado_solicitud) === 'RC').length
+            'Rechazado': solicitudes.filter(s => ['RC', 'CN'].includes(this.vacacionesService.obtenerCodigoEstado(s.estado_solicitud))).length
         };
     }
 
@@ -474,6 +481,43 @@ export class AprobacionesComponent implements OnInit {
     }
 
     /**
+     * Flujo de Cancelación de vacaciones aprobadas (quién y hasta cuándo lo decide el backend).
+     */
+    puedeCancelarAprobada(): boolean {
+        if (!this.solicitudDetalle?.puede_cancelar) return false;
+        return ['AS', 'AP'].includes(this.vacacionesService.obtenerCodigoEstado(this.solicitudDetalle.estado_solicitud));
+    }
+
+    confirmarCancelacion(): void {
+        this.errorCancelacion = '';
+        this.mostrandoConfirmacionCancelacion = true;
+    }
+
+    cerrarCancelacion(): void {
+        if (this.cancelando) return;
+        this.mostrandoConfirmacionCancelacion = false;
+    }
+
+    ejecutarCancelacion(): void {
+        if (!this.solicitudDetalle?.url || this.cancelando) return;
+        this.cancelando = true;
+        this.errorCancelacion = '';
+        this.solicitudService.cancelarSolicitud(this.solicitudDetalle.url).subscribe({
+            next: () => {
+                this.cancelando = false;
+                this.mostrandoConfirmacionCancelacion = false;
+                this.cerrarDetalle();
+                this.cargarDatos();
+            },
+            error: (error) => {
+                console.error('Error al cancelar la solicitud:', error);
+                this.cancelando = false;
+                this.errorCancelacion = this.solicitudService.mensajeErrorCancelacion(error);
+            }
+        });
+    }
+
+    /**
      * Flujo de Aprobación
      */
     cambiarFiltroEstado(estado: FiltroAdministrador): void {
@@ -582,7 +626,8 @@ export class AprobacionesComponent implements OnInit {
             'AP': 'estado-aprobado',
             'PD': 'estado-pendiente',
             'RC': 'estado-rechazado',
-            'AS': 'estado-supervisor'
+            'AS': 'estado-supervisor',
+            'CN': 'estado-rechazado'
         };
         return clasesCSS[codigoEstado] || '';
     }

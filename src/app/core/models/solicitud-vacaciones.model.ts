@@ -34,6 +34,7 @@ export interface SolicitudVacaciones {
     creado_por?: string | null; // url del usuario que registró la solicitud
     creado_por_nombre?: string; // Nombre de quien registró la solicitud
     fecha_creacion?: string | null; // Fecha y hora en que se registró en el sistema
+    puede_cancelar?: boolean; // Lo calcula el backend para el usuario conectado, según estado, cargo y fecha de inicio
     conflictos_con?: number[]; // Solo al crear: ids de las solicitudes en conflicto, para dejarles también el aviso
 }
 

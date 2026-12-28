@@ -201,9 +201,10 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
         this.cargarTodasLasPaginas().subscribe();
     }
 
-    // Por ahora solo las pendientes; faltan definir las reglas para las ya aprobadas
+    // La regla la decide el backend; si aún no envía el dato (versión anterior), solo las pendientes
     puedeCancelar(solicitud: SolicitudVacaciones): boolean {
-        return this.vacacionesService.obtenerCodigoEstado(solicitud.estado_solicitud) === 'PD';
+        return solicitud.puede_cancelar ??
+            this.vacacionesService.obtenerCodigoEstado(solicitud.estado_solicitud) === 'PD';
     }
 
     confirmarCancelacion(solicitud: SolicitudVacaciones): void {
@@ -213,8 +214,7 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
     cancelarSolicitud(): void {
         if (!this.solicitudACancelar?.url || this.cancelando) return;
         this.cancelando = true;
-        // No se elimina: queda en el historial con estado Cancelado
-        this.solicitudService.actualizarSolicitud(this.solicitudACancelar.url, { estado_solicitud: 'CN' }).subscribe({
+        this.solicitudService.cancelarSolicitud(this.solicitudACancelar.url).subscribe({
             next: () => {
                 this.cancelando = false;
                 this.solicitudACancelar = null;
@@ -225,7 +225,7 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
                 console.error('Error al cancelar la solicitud:', error);
                 this.cancelando = false;
                 this.solicitudACancelar = null;
-                alert('No se pudo cancelar la solicitud en este momento.');
+                alert(this.solicitudService.mensajeErrorCancelacion(error));
             }
         });
     }

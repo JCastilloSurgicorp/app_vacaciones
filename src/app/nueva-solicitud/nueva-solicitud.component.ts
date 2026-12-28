@@ -68,13 +68,20 @@ export class NuevaSolicitudComponent implements OnInit {
     ];
 
     // Los colaboradores de Distribución (excepto jefes) no pueden continuar con fechas en conflicto,
-    // salvo que la solicitud la registre el Gerente de Operaciones o que solo se crucen con solicitudes pendientes
+    // salvo que la solicitud la registre el Gerente General, el de Operaciones o el jefe de Distribución y Atenciones,
+    // o que solo se crucen con solicitudes pendientes
     get puedeAceptarConflictos(): boolean {
-        return !this.esAreaDistribucion || this.esJefeColaborador || this.authService.esGerenteOperaciones ||
+        return !this.esAreaDistribucion || this.esJefeColaborador || this.registraConConflictos ||
             this.conflictosFechas.every(c => c.estado === 'pendiente');
     }
 
-    // Se sugieren fechas libres a Distribución mientras la regla aplique o lo registre el Gerente de Operaciones
+    // Quienes pueden registrar solicitudes de Distribución aunque se crucen con vacaciones ya aprobadas
+    private get registraConConflictos(): boolean {
+        return this.authService.esGerenteOperaciones || this.authService.esGerenteGeneral ||
+            this.authService.esJefeDistribucionAtenciones;
+    }
+
+    // Se sugieren fechas libres a Distribución aunque quien registra pueda continuar con el conflicto
     get mostrarFechasDisponibles(): boolean {
         return this.esAreaDistribucion && !this.esJefeColaborador;
     }

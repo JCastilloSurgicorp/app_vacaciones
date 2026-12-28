@@ -71,6 +71,16 @@ export class SolicitudService {
         return this.http.patch<SolicitudVacaciones>(urlConFormato, datos);
     }
 
+    // Cancela la solicitud: no se elimina, queda en el historial con estado Cancelado
+    cancelarSolicitud(url: string): Observable<SolicitudVacaciones> {
+        return this.actualizarSolicitud(url, { estado_solicitud: 'CN' });
+    }
+
+    // Motivo que envía el backend cuando no permite cancelar
+    mensajeErrorCancelacion(error: any): string {
+        return error?.error?.errores?.estado_solicitud?.[0] || 'No se pudo cancelar la solicitud en este momento.';
+    }
+
     // Envía la notificación de aprobación por correo (Gerente)
     enviarNotificacion(url: string): Observable<any> {
         const base = this.fixUrl(this.cleanUrl(url));

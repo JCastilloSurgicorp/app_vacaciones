@@ -196,6 +196,20 @@ export class AuthService {
         return area === 'operaciones' && puesto.includes('gerente');
     }
 
+    // Verifica si el usuario es Gerente General (gerente del área Gerencia)
+    get esGerenteGeneral(): boolean {
+        const u = this.usuarioActual;
+        if (!u) return false;
+        const area = (u.area_id?.nombre || '').toLowerCase().trim();
+        const puesto = (u.area_puesto?.puesto_nombre || u.puesto_id?.nombre || '').toLowerCase();
+        return (area === 'gerencia' || area === 'gerencia general') && puesto.includes('gerente');
+    }
+
+    // Verifica si el usuario es el jefe de Distribución y Atenciones
+    get esJefeDistribucionAtenciones(): boolean {
+        return this.usuarioActual?.username?.toLowerCase() === 'frodriguez';
+    }
+
     // Retorna la lista de nombres de áreas que el usuario tiene permiso para visualizar
     // Basado en la lógica de negocio heredada de PowerApps
     getAreasVisibles(): string[] {
