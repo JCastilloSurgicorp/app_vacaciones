@@ -37,6 +37,7 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
 
     mostrarFormulario = false;
     solicitudACancelar: SolicitudVacaciones | null = null;
+    cancelando = false;
     solicitudDetalle: SolicitudVacaciones | null = null;
     textoBusqueda = '';
 
@@ -200,19 +201,32 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
         this.cargarTodasLasPaginas().subscribe();
     }
 
+    // Por ahora solo las pendientes; faltan definir las reglas para las ya aprobadas
+    puedeCancelar(solicitud: SolicitudVacaciones): boolean {
+        return this.vacacionesService.obtenerCodigoEstado(solicitud.estado_solicitud) === 'PD';
+    }
+
     confirmarCancelacion(solicitud: SolicitudVacaciones): void {
         this.solicitudACancelar = solicitud;
     }
 
     cancelarSolicitud(): void {
-        if (!this.solicitudACancelar?.url) return;
-        this.solicitudService.eliminarSolicitud(this.solicitudACancelar.url).subscribe({
+        if (!this.solicitudACancelar?.url || this.cancelando) return;
+        this.cancelando = true;
+        // No se elimina: queda en el historial con estado Cancelado
+        this.solicitudService.actualizarSolicitud(this.solicitudACancelar.url, { estado_solicitud: 'CN' }).subscribe({
             next: () => {
+                this.cancelando = false;
                 this.solicitudACancelar = null;
                 this.cargando = true;
                 this.cargarTodasLasPaginas().subscribe();
             },
-            error: () => this.solicitudACancelar = null
+            error: (error) => {
+                console.error('Error al cancelar la solicitud:', error);
+                this.cancelando = false;
+                this.solicitudACancelar = null;
+                alert('No se pudo cancelar la solicitud en este momento.');
+            }
         });
     }
 

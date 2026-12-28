@@ -71,11 +71,6 @@ export class SolicitudService {
         return this.http.patch<SolicitudVacaciones>(urlConFormato, datos);
     }
 
-    // Elimina una solicitud (solo pendientes propias)
-    eliminarSolicitud(url: string): Observable<void> {
-        return this.http.delete<void>(this.fixUrl(url));
-    }
-
     // Envía la notificación de aprobación por correo (Gerente)
     enviarNotificacion(url: string): Observable<any> {
         const base = this.fixUrl(this.cleanUrl(url));

@@ -190,6 +190,9 @@
                     </div>
                     <div class="campo-detalle" [class.ancho-completo]="!solicitudDetalle.motivo">
                         <label>Observaciones</label>
+                        <div class="avisos-sistema" *ngIf="avisosDetalle.length > 0">
+                            <p *ngFor="let aviso of avisosDetalle">{{ aviso }}</p>
+                        </div>
                         <textarea class="input-observacion" [(ngModel)]="observacionDetalle"
                             placeholder="Agregar comentarios o feedback acerca de esta solicitud"
                             [disabled]="procesandoDetalle || (vacacionesService.obtenerCodigoEstado(solicitudDetalle.estado_solicitud) !== 'PD' && !(vacacionesService.obtenerCodigoEstado(solicitudDetalle.estado_solicitud) === 'AS' && authService.esGerente) && !puedeRechazarAprobada())"></textarea>
@@ -432,7 +435,7 @@
                 <div class="doc-comentarios-section">
                     <h4 class="doc-section-title">Comentarios</h4>
                     <div class="doc-comentario-texto">
-                        {{ observacionDetalle || 'Sin observaciones adicionales.' }}
+                        {{ observacionCompleta || 'Sin observaciones adicionales.' }}
                     </div>
                 </div>
 
@@ -489,6 +492,34 @@
             <div class="modal-footer">
                 <button class="btn-cancelar-modal" (click)="cancelarAprobacion()">Cancelar</button>
                 <button class="btn-aprobar-modal" (click)="ejecutarAprobacion()">Aprobar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Conflicto de Fechas (la solicitud tiene un System Message en observaciones) -->
+    <div class="modal-overlay" *ngIf="conflictoPendiente as conflicto" (click)="cancelarConflicto()">
+        <div class="modal-confirm modal-conflicto" role="alertdialog" aria-modal="true"
+            aria-labelledby="titulo-conflicto" (click)="$event.stopPropagation()">
+            <div class="modal-header conflicto-header">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <h3 id="titulo-conflicto">Conflicto de fechas</h3>
+            </div>
+            <div class="modal-body">
+                <p>La solicitud de <strong>{{ conflicto.solicitud.nombreUsuario }}</strong>
+                    ({{ vacacionesService.formatearFecha(conflicto.solicitud.fecha_inicio) }} -
+                    {{ vacacionesService.formatearFecha(conflicto.solicitud.fecha_final) }}) tiene este aviso del sistema:</p>
+                <ul class="conflicto-lista">
+                    <li *ngFor="let mensaje of conflicto.mensajes">{{ mensaje }}</li>
+                </ul>
+                <p><strong>¿Está seguro de aprobar esta solicitud a pesar del conflicto?</strong></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancelar-modal" (click)="cancelarConflicto()">Cancelar</button>
+                <button class="btn-aprobar-modal btn-aprobar-conflicto" (click)="aprobarConConflicto()">Sí, aprobar</button>
             </div>
         </div>
     </div>

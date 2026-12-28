@@ -9,7 +9,7 @@ import { UsuarioService } from '../core/services/usuario.service';
 import { Usuario } from '../core/models/usuario.model';
 import { SolicitudVacaciones } from '../core/models/solicitud-vacaciones.model';
 
-type ConflictoFecha = { nombre: string; area: string; puesto: string; estado: string; fechaInicio: string; fechaFinal: string };
+type ConflictoFecha = { idSolicitud: number | null; nombre: string; area: string; puesto: string; estado: string; fechaInicio: string; fechaFinal: string };
 
 @Component({
     selector: 'app-nueva-solicitud',
@@ -68,9 +68,10 @@ export class NuevaSolicitudComponent implements OnInit {
     ];
 
     // Los colaboradores de Distribución (excepto jefes) no pueden continuar con fechas en conflicto,
-    // salvo que la solicitud la registre el Gerente de Operaciones
+    // salvo que la solicitud la registre el Gerente de Operaciones o que solo se crucen con solicitudes pendientes
     get puedeAceptarConflictos(): boolean {
-        return !this.esAreaDistribucion || this.esJefeColaborador || this.authService.esGerenteOperaciones;
+        return !this.esAreaDistribucion || this.esJefeColaborador || this.authService.esGerenteOperaciones ||
+            this.conflictosFechas.every(c => c.estado === 'pendiente');
     }
 
     // Se sugieren fechas libres a Distribución mientras la regla aplique o lo registre el Gerente de Operaciones
@@ -120,6 +121,8 @@ export class NuevaSolicitudComponent implements OnInit {
             const f = this.formulario.value;
             // Validamos que tenga fechas y días mayores a 0
             const camposOk = !!f.fecha_inicio && !!f.fecha_final && this.cumpleDiasMinimos && !!f.usuario_id;
+            // Esperar la verificación: si no, la solicitud saldría sin su aviso de conflicto
+            if (this.verificandoConflictos) return false;
             // Bloquear si hay conflictos sin aceptar (excepto gerentes que no ven conflictos)
             if (camposOk && this.conflictosFechas.length > 0 && !this.conflictosAceptados) return false;
             return camposOk;
@@ -373,7 +376,8 @@ export class NuevaSolicitudComponent implements OnInit {
             fecha_jefe: fecha_jefe,
             gerente_id: gerente_id,
             fecha_gerente: fecha_gerente,
-            obs: this.generarMensajeConflictos()
+            obs: this.generarMensajeConflictos(),
+            conflictos_con: this.idsEnConflicto()
         };
 
         this.solicitudService.crearSolicitud(payload).subscribe({
@@ -542,7 +546,7 @@ export class NuevaSolicitudComponent implements OnInit {
         const fechaFin = new Date(fin + 'T23:59:59');
 
         const estadosAVerificar = ['AP', 'AS', 'PD'];
-        const conflictos: { nombre: string; area: string; puesto: string; estado: string; fechaInicio: string; fechaFinal: string }[] = [];
+        const conflictos: ConflictoFecha[] = [];
         const idsProcesados = new Set<string>();
 
         // 1. Conflictos en su propia área (compañeros de su misma área)
@@ -551,7 +555,7 @@ export class NuevaSolicitudComponent implements OnInit {
             if (!estadosAVerificar.includes(codigoEstado)) continue;
 
             const urlUsuarioSoli = typeof s.usuario_id === 'string' ? s.usuario_id : '';
-            if (urlUsuarioSoli === urlSolicitante) continue;
+            if (this.esDelSolicitante(s, urlSolicitante)) continue;
 
             const solInicio = new Date(s.fecha_inicio + 'T00:00:00');
             const solFin = new Date(s.fecha_final + 'T23:59:59');
@@ -582,6 +586,7 @@ export class NuevaSolicitudComponent implements OnInit {
                     codigoEstado === 'AS' ? 'aprobada por supervisor' : 'pendiente';
 
                 conflictos.push({
+                    idSolicitud: this.vacacionesService.obtenerIdSolicitud(s),
                     nombre,
                     area,
                     puesto,
@@ -627,7 +632,7 @@ export class NuevaSolicitudComponent implements OnInit {
             if (!estadosAVerificar.includes(codigoEstado)) continue;
 
             const urlUsuarioSoli = typeof s.usuario_id === 'string' ? s.usuario_id : '';
-            if (urlUsuarioSoli === urlSolicitante) continue;
+            if (this.esDelSolicitante(s, urlSolicitante)) continue;
 
             // Verificar si esta solicitud corresponde al Gerente de Operaciones
             let esDelGerente = false;
@@ -665,6 +670,7 @@ export class NuevaSolicitudComponent implements OnInit {
                 idsProcesados.add(sKey);
 
                 conflictos.push({
+                    idSolicitud: this.vacacionesService.obtenerIdSolicitud(s),
                     nombre: nombreDetectado || 'Gerente de Operaciones',
                     area: 'Operaciones',
                     puesto: puestoDetectado || 'Gerente de Operaciones',
@@ -679,7 +685,8 @@ export class NuevaSolicitudComponent implements OnInit {
     }
 
     // Reglas exclusivas del área de Distribución:
-    // - Solo cuentan solicitudes Aprobadas (AP) o Aprobadas por Supervisor (AS) de la propia área.
+    // - Cuentan las solicitudes Aprobadas (AP), Aprobadas por Supervisor (AS) y Pendientes (PD) de la propia área;
+    //   las pendientes solo avisan: el colaborador puede aceptar el conflicto y continuar.
     // - Colaboradores sin mando solo se cruzan con colaboradores sin mando; los mandos
     //   (supervisor, coordinador, jefe) solo se cruzan entre ellos.
     // - Los cruces con el Gerente de Operaciones son solo un aviso, no bloquean.
@@ -694,7 +701,7 @@ export class NuevaSolicitudComponent implements OnInit {
         urlSolicitante: string,
         solicitanteEsMando: boolean
     ): void {
-        const estadosAVerificar = ['AP', 'AS'];
+        const estadosAVerificar = ['AP', 'AS', 'PD'];
         const fechaIni = new Date(inicio + 'T00:00:00');
         const fechaFin = new Date(fin + 'T23:59:59');
         const nombreSolicitante = this.normalizarTexto(solicitante ? `${solicitante.first_name} ${solicitante.last_name}` : '');
@@ -708,7 +715,7 @@ export class NuevaSolicitudComponent implements OnInit {
             if (!estadosAVerificar.includes(codigoEstado)) continue;
 
             const datos = this.datosUsuarioSolicitud(s, usuariosArea);
-            const esPropia = (!!datos.url && datos.url === urlSolicitante) ||
+            const esPropia = this.esDelSolicitante(s, urlSolicitante) || (!!datos.url && datos.url === urlSolicitante) ||
                 (!datos.url && !!nombreSolicitante && this.normalizarTexto(datos.nombre) === nombreSolicitante);
             if (esPropia) continue;
 
@@ -725,6 +732,7 @@ export class NuevaSolicitudComponent implements OnInit {
             const solFin = new Date(s.fecha_final + 'T23:59:59');
             if (fechaIni <= solFin && fechaFin >= solInicio) {
                 conflictos.push({
+                    idSolicitud: this.vacacionesService.obtenerIdSolicitud(s),
                     nombre: datos.nombre,
                     area: datos.area || 'Distribución',
                     puesto: datos.puesto,
@@ -769,6 +777,13 @@ export class NuevaSolicitudComponent implements OnInit {
             area: obj.area || usr?.area_id?.nombre || '',
             puesto: obj.puesto || puestoUsuario(usr)
         };
+    }
+
+    // Indica si la solicitud pertenece al colaborador indicado (la API envía el usuario como objeto con id)
+    private esDelSolicitante(s: SolicitudVacaciones, urlSolicitante: string): boolean {
+        if (typeof s.usuario_id === 'string') return s.usuario_id === urlSolicitante;
+        const idSolicitante = urlSolicitante.split('?')[0].split('/').filter(p => p).pop();
+        return s.usuario_id?.id != null && String(s.usuario_id.id) === idSolicitante;
     }
 
     private esPuestoMando(puesto: string): boolean {
@@ -883,6 +898,14 @@ export class NuevaSolicitudComponent implements OnInit {
         return todos.map(c =>
             `System Message: Ya existe ${c.nombre} (${c.area} - ${c.puesto}) que tiene una solicitud ${c.estado} para las fechas ${c.fechaInicio} al ${c.fechaFinal}.`
         ).join(' | ');
+    }
+
+    // Solicitudes en conflicto: el servidor deja el aviso recíproco en las que aún están por aprobar
+    private idsEnConflicto(): number[] {
+        const ids = [...this.conflictosFechas, ...this.avisosGerente]
+            .map(c => c.idSolicitud)
+            .filter((id): id is number => id !== null);
+        return [...new Set(ids)];
     }
 
     // Acepta los conflictos detectados y permite continuar

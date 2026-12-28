@@ -7,6 +7,7 @@ import { UsuarioService } from '../core/services/usuario.service';
 import { VacacionesService } from '../core/services/vacaciones.service';
 import { RefreshService } from '../core/services/refresh.service';
 import { SolicitudVacaciones, EstadoSolicitud } from '../core/models/solicitud-vacaciones.model';
+import { separarObservaciones, unirObservaciones } from '../core/utils/avisos-sistema';
 
 type FiltroAdministrador = 'Pendiente' | 'Aprobado Supervisor' | 'Aprobado' | 'Rechazado';
 
@@ -46,6 +47,8 @@ export class AprobacionesComponent implements OnInit {
 
     // Estado para la Vista Detalle
     solicitudDetalle: FilaSolicitud | null = null;
+    // Avisos del sistema de la solicitud abierta (solo lectura) y comentario editable del jefe o gerente
+    avisosDetalle: string[] = [];
     observacionDetalle: string = '';
     procesandoDetalle = false;
 
@@ -62,6 +65,9 @@ export class AprobacionesComponent implements OnInit {
 
     // ID de solicitud procesando aprobación directa con 1 clic
     solicitudAprobandoId: number | null = null;
+
+    // Aprobación en espera de confirmación porque la solicitud tiene un "System Message" en obs
+    conflictoPendiente: { solicitud: FilaSolicitud; mensajes: string[]; continuar: () => void } | null = null;
 
     // Mensajes de error
     errorRechazo = '';
@@ -224,7 +230,38 @@ export class AprobacionesComponent implements OnInit {
 
         const esGerente = this.authService.esGerente;
         const rol: 'gerente' | 'supervisor' = esGerente ? 'gerente' : 'supervisor';
-        this.ejecutarAprobacionDirecta(sol, rol);
+        this.confirmarSiHayConflicto(sol, () => this.ejecutarAprobacionDirecta(sol, rol));
+    }
+
+    /**
+     * Extrae los avisos "System Message" guardados en las observaciones (uno por cada conflicto de fechas).
+     */
+    private obtenerMensajesSistema(obs: string | null | undefined): string[] {
+        return separarObservaciones(obs).avisos
+            .map(aviso => aviso.replace(/^System Message:\s*/i, ''))
+            .filter(texto => texto !== '');
+    }
+
+    /**
+     * Continúa con la aprobación o, si la solicitud tiene avisos de conflicto, abre antes el modal de advertencia.
+     */
+    private confirmarSiHayConflicto(solicitud: FilaSolicitud, continuar: () => void): void {
+        const mensajes = this.obtenerMensajesSistema(solicitud.obs);
+        if (mensajes.length === 0) {
+            continuar();
+            return;
+        }
+        this.conflictoPendiente = { solicitud, mensajes, continuar };
+    }
+
+    cancelarConflicto(): void {
+        this.conflictoPendiente = null;
+    }
+
+    aprobarConConflicto(): void {
+        const pendiente = this.conflictoPendiente;
+        this.conflictoPendiente = null;
+        pendiente?.continuar();
     }
 
     /**
@@ -323,12 +360,20 @@ export class AprobacionesComponent implements OnInit {
      */
     verDetalle(solicitud: FilaSolicitud): void {
         this.solicitudDetalle = solicitud;
-        this.observacionDetalle = solicitud.obs || '';
+        const { avisos, comentario } = separarObservaciones(solicitud.obs);
+        this.avisosDetalle = avisos;
+        this.observacionDetalle = comentario;
     }
 
     cerrarDetalle(): void {
         this.solicitudDetalle = null;
+        this.avisosDetalle = [];
         this.observacionDetalle = '';
+    }
+
+    // Texto completo que se guarda en obs: avisos del sistema y, después, el comentario
+    get observacionCompleta(): string {
+        return unirObservaciones(this.avisosDetalle, this.observacionDetalle);
     }
 
     /**
@@ -344,7 +389,7 @@ export class AprobacionesComponent implements OnInit {
         const esGerente = this.authService.esGerente;
 
         let nuevoEstado: string = 'RC';
-        let payloadAuditoria: any = { obs: this.observacionDetalle };
+        let payloadAuditoria: any = { obs: this.observacionCompleta };
         const fechaActualIso = new Date().toISOString();
 
         if (accion === 'aprobar') {
@@ -447,6 +492,13 @@ export class AprobacionesComponent implements OnInit {
     }
 
     confirmarAprobacion(): void {
+        if (!this.solicitudDetalle) return;
+
+        // Con conflicto, el modal de advertencia reemplaza a la confirmación normal
+        if (this.obtenerMensajesSistema(this.solicitudDetalle.obs).length > 0) {
+            this.confirmarSiHayConflicto(this.solicitudDetalle, () => this.ejecutarAprobacion());
+            return;
+        }
         this.mostrandoConfirmacionAprobacion = true;
     }
 
