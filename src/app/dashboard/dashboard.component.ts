@@ -37,6 +37,11 @@ export class DashboardComponent implements OnInit {
         this.cargarDatos();
     }
 
+    // Fecha de ingreso del usuario conectado (dd/mm/aaaa)
+    get fechaIngreso(): string {
+        return this.vacacionesService.formatearFechaCompleta(this.authService.usuarioActual?.fecha_ingreso || '');
+    }
+
     // Porcentajes para las barras de progreso
     get porcentajeUtilizado(): number {
         if (this.resumen.diasAcumulados === 0) return 0;
