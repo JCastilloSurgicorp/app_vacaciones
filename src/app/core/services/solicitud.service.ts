@@ -76,9 +76,9 @@ export class SolicitudService {
         return this.actualizarSolicitud(url, { estado_solicitud: 'CN' });
     }
 
-    // Motivo que envía el backend cuando no permite cancelar
-    mensajeErrorCancelacion(error: any): string {
-        return error?.error?.errores?.estado_solicitud?.[0] || 'No se pudo cancelar la solicitud en este momento.';
+    // Motivo que envía el backend cuando no permite cancelar o rechazar
+    mensajeErrorEstado(error: any, accion: 'cancelar' | 'rechazar'): string {
+        return error?.error?.errores?.estado_solicitud?.[0] || `No se pudo ${accion} la solicitud en este momento.`;
     }
 
     // Envía la notificación de aprobación por correo (Gerente)

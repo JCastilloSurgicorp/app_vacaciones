@@ -454,6 +454,10 @@ export class AprobacionesComponent implements OnInit {
                 error: (error) => {
                     console.error('Error al procesar detalle:', error);
                     this.procesandoDetalle = false;
+                    if (accion === 'rechazar') {
+                        this.errorRechazo = this.solicitudService.mensajeErrorEstado(error, 'rechazar');
+                        this.mostrandoConfirmacionRechazo = true;
+                    }
                 }
             });
     }
@@ -512,7 +516,7 @@ export class AprobacionesComponent implements OnInit {
             error: (error) => {
                 console.error('Error al cancelar la solicitud:', error);
                 this.cancelando = false;
-                this.errorCancelacion = this.solicitudService.mensajeErrorCancelacion(error);
+                this.errorCancelacion = this.solicitudService.mensajeErrorEstado(error, 'cancelar');
             }
         });
     }
@@ -634,13 +638,19 @@ export class AprobacionesComponent implements OnInit {
 
     /**
      * Determina si un gerente puede rechazar una solicitud ya aprobada.
-     * Solo si: es gerente y la solicitud está aprobada (AP).
+     * Solo si: es gerente, la solicitud está aprobada (AP) y las vacaciones aún no empiezan (el backend también lo valida).
      */
     puedeRechazarAprobada(): boolean {
         if (!this.solicitudDetalle) return false;
         if (!this.authService.esGerente) return false;
         const codigoEstado = this.vacacionesService.obtenerCodigoEstado(this.solicitudDetalle.estado_solicitud);
-        return codigoEstado === 'AP';
+        return codigoEstado === 'AP' && !this.vacacionesIniciadas(this.solicitudDetalle.fecha_inicio);
+    }
+
+    private vacacionesIniciadas(fechaInicio: string): boolean {
+        if (!fechaInicio) return true;
+        const inicio = new Date(`${fechaInicio.split('T')[0]}T00:00:00`);
+        return new Date() >= inicio;
     }
 
     /**

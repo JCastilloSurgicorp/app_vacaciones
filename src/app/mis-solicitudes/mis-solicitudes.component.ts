@@ -225,7 +225,7 @@ export class MisSolicitudesComponent implements OnInit, OnDestroy {
                 console.error('Error al cancelar la solicitud:', error);
                 this.cancelando = false;
                 this.solicitudACancelar = null;
-                alert(this.solicitudService.mensajeErrorCancelacion(error));
+                alert(this.solicitudService.mensajeErrorEstado(error, 'cancelar'));
             }
         });
     }
