@@ -17,6 +17,7 @@ export interface Usuario {
     groups: string[];     // Grupos de permisos del usuario (URLs de /groups/)
     area: string;         // Nombre del área (deprecated o para fallback)
     area_id?: ObjetoSerializado | null;   // Objeto con URL y Nombre del área
+    areas_a_cargo?: ObjetoSerializado[];  // Áreas que dirige además de la suya; se asignan en el admin
     puesto_id?: ObjetoSerializado | null; // Objeto con URL y Nombre del puesto
     oficina_id?: (ObjetoSerializado & { id?: number }) | null; // Oficina (EU_Oficina) en lectura; se escribe con oficina_id_write
     empr_id: string;      // ID de la empresa (Surgicorp maneja 4 empresas)

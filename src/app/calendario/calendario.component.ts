@@ -120,17 +120,7 @@ export class CalendarioComponent implements OnInit {
         this.usuarioService.obtenerUsuariosPorNombreArea(areasQuery).subscribe({
             next: (usuariosRes: Usuario[]) => {
                 this.todosUsuarios = Array.isArray(usuariosRes) ? usuariosRes : ((usuariosRes as any).results || []);
-                
-                const usuActual = this.authService.usuarioActual;
-                if (esAccesoTotal) {
-                    this.usuariosFiltrados = this.todosUsuarios;
-                } else if (usuActual && this.authService.nombreCompleto === 'Katherine Lewis') {
-                     this.usuariosFiltrados = this.todosUsuarios.filter(u => 
-                        this.areasFiltradas.includes(u.area_id?.nombre || u.area)
-                    );
-                } else {
-                    this.usuariosFiltrados = this.todosUsuarios;
-                }
+                this.usuariosFiltrados = this.todosUsuarios;
 
                 // 2. Cargar TODAS las páginas de solicitudes de forma recursiva
                 this.cargarTodasLasSolicitudes();

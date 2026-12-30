@@ -110,6 +110,28 @@ export class AuthService {
         );
     }
 
+    /**
+     * Al abrir el app vuelve a pedir los datos del usuario, para que los cambios del admin (áreas a cargo,
+     * puesto, etc.) se apliquen sin cerrar sesión. Solo hace esperar al app si la sesión guardada es anterior
+     * al campo de áreas a cargo, y como máximo 5 segundos.
+     */
+    async actualizarUsuarioAlIniciar(): Promise<void> {
+        const usuario = this.usuarioActual;
+        if (!usuario?.id) return;
+        const peticion = new Promise<void>((listo) => {
+            this.http.get<Usuario>(`${environment.apiUrl}/users/${usuario.id}/?format=json`).subscribe({
+                next: (actualizado) => {
+                    const sesion = this.sesionSubject.value;
+                    if (sesion?.usuario.id === actualizado.id) this.guardarSesion({ ...sesion, usuario: actualizado });
+                    listo();
+                },
+                error: () => listo() // Se sigue con los datos guardados; si la sesión venció, lo maneja el interceptor
+            });
+        });
+        if (usuario.areas_a_cargo) return;
+        await Promise.race([peticion, new Promise<void>((listo) => setTimeout(listo, 5000))]);
+    }
+
     // Cierra la sesión y redirige al login
     cerrarSesion(): void {
         sessionStorage.setItem(this.CLAVE_SIN_SESION_COMPARTIDA, '1');
@@ -205,50 +227,35 @@ export class AuthService {
         return (area === 'gerencia' || area === 'gerencia general') && puesto.includes('gerente');
     }
 
-    // Verifica si el usuario es el jefe de Distribución y Atenciones
-    get esJefeDistribucionAtenciones(): boolean {
-        return this.usuarioActual?.username?.toLowerCase() === 'frodriguez';
+    // Áreas que dirige además de la suya; se asignan en el admin (campo "Áreas a cargo")
+    private get areasACargo(): string[] {
+        return (this.usuarioActual?.areas_a_cargo ?? []).map(a => (a.nombre || '').trim()).filter(Boolean);
     }
 
-    // Retorna la lista de nombres de áreas que el usuario tiene permiso para visualizar
-    // Basado en la lógica de negocio heredada de PowerApps
+    // Verifica si el usuario es el jefe de Distribución y Atenciones (tiene las dos áreas a cargo)
+    get esJefeDistribucionAtenciones(): boolean {
+        const areas = this.areasACargo.map(a => a.toLowerCase());
+        return areas.includes('distribución') && areas.includes('atenciones');
+    }
+
+    // Retorna los nombres de las áreas que el usuario puede ver: la suya y las que tiene a cargo.
+    // ['*'] significa todas (Recursos Humanos).
     getAreasVisibles(): string[] {
         const u = this.usuarioActual;
         if (!u) return [];
 
-        // Personal de Recursos Humanos: acceso a todo el personal
         if (this.esRecursosHumanos) {
             return ['*'];
         }
 
         const areaUser = (u.area_id?.nombre || '').trim();
-        const areaLower = areaUser.toLowerCase();
-        const username = u.username?.toLowerCase() || '';
-        const nombreUser = `${u.first_name} ${u.last_name}`.trim().toLowerCase();
+        return [...new Set([areaUser, ...this.areasACargo])].filter(Boolean);
+    }
 
-        // Si es Rol Aprobador (Jefe/Gerente)
-        if (this.esAprobador) {
-            // Caso especial: Gerencia de Operaciones (ve múltiples áreas de logística/facturación)
-            if (areaLower === 'operaciones') {
-                return ["Distribución", "Atenciones", "Almacenes", "Facturación", "Desarrollo Software", "Logística Inversa", "Operaciones"];
-            }
-
-            // Caso especial: Katherine Lewis (ve áreas administrativas/soporte)
-            if (username === 'klewis' || nombreUser.includes('katherine lewis')) {
-                return ["Contabilidad", "Mantenimiento", "Provincia", "Vigilancia", "Finanzas", "Neurocirugía", "Traumatología", "Heridas Y Quemados", "Regulatorios", "Terapia de Sueño y Apnea", "Ingeniería", "Marketing", "Licitaciones", "Equipos Médicos", "Casa", "CDC"];
-            }
-
-            // Caso especial: Fernando Rodriguez (ve Atenciones y Distribución)
-            if (username === 'frodriguez' || nombreUser.includes('fernando rodriguez')) {
-                return ["Atenciones", "Distribución"];
-            }
-
-            // Caso general: Solo ve su propia área
-            return [areaUser];
-        }
-
-        // Usuario normal: Solo ve su propia área
-        return [areaUser];
+    // Verifica si el usuario puede ver al personal de un área
+    puedeVerArea(areaNombre: string | null | undefined): boolean {
+        const area = (areaNombre || '').trim().toLowerCase();
+        return this.getAreasVisibles().some(a => a === '*' || a.toLowerCase() === area);
     }
 
     // Retorna la lista de nombres de áreas que el usuario tiene permiso para visualizar exclusivamente en el Calendario
@@ -269,12 +276,9 @@ export class AuthService {
         const areasOperacionesLower = ["distribución", "atenciones", "almacenes", "facturación", "desarrollo software", "logística inversa", "operaciones"];
         const areasOperaciones = ["Distribución", "Atenciones", "Almacenes", "Facturación", "Desarrollo Software", "Logística Inversa", "Operaciones"];
 
-        const username = u.username?.toLowerCase() || '';
-        const nombreUser = `${u.first_name} ${u.last_name}`.trim().toLowerCase();
-
-        // Caso especial: Fernando Rodríguez solo visualiza Atenciones y Distribución en el Calendario
-        if (username === 'frodriguez' || nombreUser.includes('fernando rodriguez')) {
-            return ["Atenciones", "Distribución"];
+        // Quien tiene áreas a cargo ve solo esas (y la suya) también en el Calendario
+        if (this.areasACargo.length > 0) {
+            return this.getAreasVisibles();
         }
 
         // Si es coordinador o supervisor en alguna subárea de Operaciones, accede a todas las subáreas de Gerencia de Operaciones
@@ -301,10 +305,7 @@ export class AuthService {
         }
 
         // Para otros aprobadores, pueden aprobar si el área está dentro de sus áreas visibles
-        const areasVisibles = this.getAreasVisibles().map(a => a.toLowerCase());
-        if (areasVisibles.includes('*')) return true;
-
-        return areasVisibles.includes(areaNormalizada);
+        return this.puedeVerArea(areaNormalizada);
     }
 
     // Refresca el token de acceso usando el refresh token

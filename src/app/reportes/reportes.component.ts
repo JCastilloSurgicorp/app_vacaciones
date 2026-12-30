@@ -43,11 +43,11 @@ export class ReportesComponent implements OnInit {
     filtroAreas: string[] = [];
     mostrarFiltroArea = false;
 
-    // Filtro de oficina (visible solo para RR.HH. y Gerente Operaciones)
+    // Filtro de oficina (visible solo para RR.HH.)
     filtroOficina: 'todas' | 'caminitos' | 'batallon' = 'todas';
     mostrarFiltroOficina = false;
 
-    // Áreas que pertenecen a la oficina Batallón (igual que las áreas de klewis)
+    // Áreas que pertenecen a la oficina Batallón
     readonly AREAS_BATALLON = [
         'contabilidad', 'mantenimiento', 'provincia', 'vigilancia', 'finanzas',
         'neurocirugía', 'traumatología', 'heridas y quemados', 'regulatorios',
@@ -104,7 +104,7 @@ export class ReportesComponent implements OnInit {
                 }
 
                 // 2. Filtrar usuarios según lógica de roles
-                const usuariosPermitidos = this.filtrarUsuariosSegunRol(usuarioActual, listaUsuarios);
+                const usuariosPermitidos = this.filtrarUsuariosVisibles(listaUsuarios);
 
                 // 3. Inicializar tabla con valores en cero y estado "cargando"
                 this.todasLasFilas = usuariosPermitidos.map(usuario => ({
@@ -266,67 +266,16 @@ export class ReportesComponent implements OnInit {
     }
 
     /**
-     * Implementa la lógica de PowerApps para filtrar usuarios visibles.
+     * Usuarios que ve en el reporte: los de su área y sus áreas a cargo (Recursos Humanos, todos).
+     * Excluye inactivos, sin fecha de ingreso y sin área.
      */
-    private filtrarUsuariosSegunRol(autor: Usuario, lista: Usuario[]): Usuario[] {
-        // Filtro base obligatorio: excluye inactivos, sin fecha de ingreso y sin área.
-        // Aplica a TODOS los perfiles antes de cualquier lógica de rol.
-        const listaValida = lista.filter(u =>
+    private filtrarUsuariosVisibles(lista: Usuario[]): Usuario[] {
+        return lista.filter(u =>
             u.is_active === true &&
             !!u.fecha_ingreso &&
-            u.area_id != null
+            u.area_id != null &&
+            this.authService.puedeVerArea(u.area_id.nombre)
         );
-
-        // Personal de Recursos Humanos: ve todos los colaboradores para reportes
-        if (this.authService.esRecursosHumanos) {
-            return listaValida;
-        }
-
-        const puesto = (autor.puesto_id?.nombre || '').toLowerCase();
-        const area = (autor.area_id?.nombre || '').toLowerCase();
-        const esAprobador = puesto.includes('gerente') || puesto.includes('jefe') || puesto.includes('supervisor') || this.authService.esAprobador;
-
-        if (esAprobador) {
-            // Caso especial: Katherine Lewis (basado en username 'klewis')
-            if (autor.username.toLowerCase() === 'klewis') {
-                const areasKatherine = [
-                    'contabilidad', 'mantenimiento', 'provincia', 'vigilancia', 'finanzas',
-                    'neurocirugía', 'traumatología', 'heridas y quemados', 'regulatorios',
-                    'terapia de sueño y apnea', 'ingeniería', 'marketing', 'licitaciones',
-                    'equipos médicos', 'casa', 'cdc'
-                ];
-                return listaValida.filter(u => {
-                    const areaU = (u.area_id?.nombre || '').toLowerCase();
-                    return areasKatherine.includes(areaU);
-                });
-            }
-
-            // Caso especial: Fernando Rodriguez (ve Atenciones y Distribución)
-            if (autor.username.toLowerCase() === 'frodriguez') {
-                const areasFernando = ['atenciones', 'distribución', 'distribucion'];
-                return listaValida.filter(u => {
-                    const areaU = (u.area_id?.nombre || '').toLowerCase();
-                    return areasFernando.includes(areaU);
-                });
-            }
-
-            // Caso especial: Gerente de Operaciones ve todo el personal
-            if (area === 'operaciones') {
-                return listaValida;
-            }
-
-            // Gerente/Jefe/Supervisor estándar ve solo su área
-            return listaValida.filter(u => {
-                const areaU = (u.area_id?.nombre || '').toLowerCase();
-                return areaU === area;
-            });
-        }
-
-        // Otros roles ven solo su propia área
-        return listaValida.filter(u => {
-            const areaU = (u.area_id?.nombre || '').toLowerCase();
-            return areaU === area;
-        });
     }
 
     get filasFiltradas(): FilaReporte[] {
@@ -349,14 +298,9 @@ export class ReportesComponent implements OnInit {
         });
     }
 
-    // ¿Puede este usuario ver el filtro de Oficina?
+    // El filtro de Oficina solo sirve a quien ve al personal de las dos oficinas
     get puedeVerFiltroOficina(): boolean {
-        if (this.authService.esRecursosHumanos) return true;
-        const usuario = this.authService.usuarioActual;
-        if (!usuario) return false;
-        const puesto = (usuario.puesto_id?.nombre || '').toLowerCase();
-        const area = (usuario.area_id?.nombre || '').toLowerCase();
-        return (puesto.includes('gerente') || puesto.includes('jefe')) && area === 'operaciones';
+        return this.authService.esRecursosHumanos;
     }
 
     // Texto resumen de las áreas seleccionadas para mostrar en el botón del filtro

@@ -63,7 +63,7 @@ export class UsuariosComponent implements OnInit {
                 const usuarioActual = this.authService.usuarioActual;
 
                 if (usuarioActual) {
-                    this.usuarios = this.filtrarUsuariosSegunRol(usuarioActual, lista);
+                    this.usuarios = this.filtrarUsuariosVisibles(lista);
                 } else {
                     this.usuarios = lista;
                 }
@@ -78,54 +78,11 @@ export class UsuariosComponent implements OnInit {
     }
 
     /**
-     * Lógica de visibilidad heredada de Reportes.
+     * Colaboradores de su área y sus áreas a cargo (Recursos Humanos, todos).
+     * Excluye las cuentas de sistema, que no tienen área asignada.
      */
-    private filtrarUsuariosSegunRol(autor: Usuario, lista: Usuario[]): Usuario[] {
-        // Solo se muestran colaboradores con área asignada (excluye cuentas de sistema sin perfil)
-        const conArea = lista.filter(u => u.area_id != null);
-
-        // Personal de Recursos Humanos: ve todos los colaboradores de todas las áreas
-        if (this.authService.esRecursosHumanos) {
-            return conArea;
-        }
-
-        const puesto = (autor.puesto_id?.nombre || '').toLowerCase();
-        const area = (autor.area_id?.nombre || '').toLowerCase();
-        const esAprobador = puesto.includes('gerente') || puesto.includes('jefe') || puesto.includes('supervisor') || this.authService.esAprobador;
-
-        if (esAprobador) {
-            // Caso especial: Katherine Lewis (basado en username 'klewis')
-            if (autor.username.toLowerCase() === 'klewis') {
-                const areasKatherine = [
-                    'contabilidad', 'mantenimiento', 'provincia', 'vigilancia', 'finanzas',
-                    'neurocirugía', 'traumatología', 'heridas y quemados', 'regulatorios',
-                    'terapia de sueño y apnea', 'ingeniería', 'marketing', 'licitaciones',
-                    'equipos médicos', 'casa', 'cdc'
-                ];
-                return conArea.filter(u => areasKatherine.includes(u.area_id!.nombre.toLowerCase()));
-            }
-
-            // Caso especial: Fernando Rodriguez (ve Atenciones y Distribución)
-            if (autor.username.toLowerCase() === 'frodriguez') {
-                const areasFernando = ['atenciones', 'distribución', 'distribucion'];
-                return conArea.filter(u => areasFernando.includes((u.area_id?.nombre || '').toLowerCase()));
-            }
-
-            // Caso especial: Operaciones
-            if (area === 'operaciones') {
-                const areasOperaciones = [
-                    'distribución', 'atenciones', 'almacenes', 'facturación',
-                    'desarrollo software', 'logística inversa', 'operaciones'
-                ];
-                return conArea.filter(u => areasOperaciones.includes(u.area_id!.nombre.toLowerCase()));
-            }
-
-            // Gerente/Jefe/Supervisor estándar ve solo su área
-            return conArea.filter(u => u.area_id!.nombre.toLowerCase() === area);
-        }
-
-        // Otros roles ven solo su propia área
-        return conArea.filter(u => u.area_id!.nombre.toLowerCase() === area);
+    private filtrarUsuariosVisibles(lista: Usuario[]): Usuario[] {
+        return lista.filter(u => u.area_id != null && this.authService.puedeVerArea(u.area_id.nombre));
     }
 
     get usuariosFiltrados(): Usuario[] {

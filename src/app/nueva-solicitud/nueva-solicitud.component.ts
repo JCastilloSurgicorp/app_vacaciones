@@ -205,18 +205,10 @@ export class NuevaSolicitudComponent implements OnInit {
     }
 
     // Carga la lista de colaboradores bajo la supervisión del usuario actual
-    // Implementa la lógica de filtrado por área heredada (fórmula PowerApps)
     private cargarUsuarios(): void {
         this.cargandoUsuarios = true;
 
         const user = this.usuarioActual;
-        const nombreUser = `${user?.first_name} ${user?.last_name}`.trim();
-        const username = user?.username?.toLowerCase() || '';
-        const areaOriginal = (user?.area_id?.nombre || user?.area || '').trim();
-
-        // Áreas exclusivas del jefe de Operaciones (no visibles para magreda)
-        const areasOperaciones = ['Distribución', 'Atenciones', 'Almacenes', 'Facturación',
-            'Desarrollo Software', 'Logística Inversa', 'Operaciones'];
 
         // Caso especial: Jefe de Recursos Humanos consulta usuarios de la oficina Batallón (oficina_id=2)
         if (this.authService.esJefeRecursosHumanos) {
@@ -233,29 +225,10 @@ export class NuevaSolicitudComponent implements OnInit {
             return;
         }
 
-        let areasAFiltar: string[] = [];
-
-        // Lógica de filtrado compleja para Jefes y Gerentes
-        if (this.authService.esAprobador) {
-            if (areaOriginal === 'Operaciones') {
-                // Usuarios de Operaciones ven áreas operativas específicas
-                areasAFiltar = areasOperaciones;
-            } else if (username === 'klewis' || username === 'klewism' || nombreUser.toLowerCase().includes('katherine lewis')) {
-                // Caso específico para Katherine Lewis (acceso multi-área)
-                areasAFiltar = ["Contabilidad", "Mantenimiento", "Provincia", "Vigilancia", "Finanzas", "Neurocirugía", "Traumatología", "Heridas Y Quemados", "Regulatorios", "Terapia de Sueño y Apnea", "Ingeniería", "Marketing", "Licitaciones", "Equipos Médicos", "Casa", "CDC"];
-            } else if (username === 'frodriguez' || nombreUser.toLowerCase().includes('fernando rodriguez')) {
-                // Caso específico para Fernando Rodríguez (doble área: Atenciones y Distribución)
-                areasAFiltar = ['Atenciones', 'Distribución'];
-            } else {
-                // Por defecto, ven solo su propia área
-                areasAFiltar = [areaOriginal];
-            }
-        } else {
-            // Si no es aprobador (aunque esta función no debería llamarse), ve solo su área
-            areasAFiltar = [areaOriginal];
-        }
-
-        const nombresArea = areasAFiltar.join(',');
+        // Su área y las que tiene a cargo (el resto de RR.HH. solo ve su propia área en este formulario)
+        const areaPropia = (user?.area_id?.nombre || user?.area || '').trim();
+        const visibles = this.authService.getAreasVisibles().filter(a => a !== '*');
+        const nombresArea = (visibles.length > 0 ? visibles : [areaPropia]).join(',');
         this.usuarioService.obtenerUsuariosPorNombreArea(nombresArea).subscribe({
             next: (res: any) => {
                 this.usuarios = res || [];
